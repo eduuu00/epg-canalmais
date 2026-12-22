@@ -2,8 +2,7 @@ name: Atualizar EPG
 
 on:
   schedule:
-    # Todo dia às 04:17 no horário de Brasília (07:17 UTC)
-    - cron: "07 7 * * *"
+    - cron: "0 7 * * *"
   workflow_dispatch:   # permite rodar na mão pela aba Actions
 
 permissions:
