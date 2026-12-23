@@ -4,7 +4,7 @@ import shutil
 import xml.etree.ElementTree as ET
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 # ==============================
@@ -115,6 +115,44 @@ def ajustar_fuso_epg(arquivo_xml, offset_url):
 
 
 # ==============================
+# DEIXAR O GUIA LEVE
+# ==============================
+
+# O app só usa o título e a descrição. O resto só deixa o arquivo pesado.
+CAMPOS_USADOS = ("title", "desc")
+
+
+def ler_horario(valor):
+    """Horário do XMLTV em UTC (sem fuso escrito = UTC). None se não der pra ler."""
+    try:
+        partes = valor.split()
+        fuso = partes[1] if len(partes) > 1 else "+0000"
+        return datetime.strptime(partes[0][:14] + " " + fuso, "%Y%m%d%H%M%S %z")
+    except (AttributeError, IndexError, ValueError):
+        return None
+
+
+def enxugar_programa(programme, limite):
+    """Tira o que o app não usa. Devolve False se o programa já acabou faz tempo."""
+    fim = ler_horario(programme.get("stop"))
+    if fim is not None and fim < limite:
+        return False
+
+    vistos = set()
+    for campo in list(programme):
+        if campo.tag not in CAMPOS_USADOS or campo.tag in vistos:
+            programme.remove(campo)
+        else:
+            vistos.add(campo.tag)
+            campo.tail = None
+            if campo.tag == "desc" and campo.text:
+                campo.text = campo.text.strip()[:400]
+    programme.text = None
+    programme.tail = "\n"
+    return True
+
+
+# ==============================
 # JUNTAR XMLTV
 # ==============================
 
@@ -122,6 +160,7 @@ def juntar_epg_xml(arquivos_xml, arquivo_saida):
     print()
     tv_final = ET.Element("tv")
     canais_adicionados = set()
+    limite = datetime.now(timezone.utc) - timedelta(hours=12)
 
     for arquivo in arquivos_xml:
         print(f"Processando EPG: {arquivo}")
@@ -135,7 +174,8 @@ def juntar_epg_xml(arquivos_xml, arquivo_saida):
                 canais_adicionados.add(channel_id)
 
         for programme in root.findall("programme"):
-            tv_final.append(programme)
+            if enxugar_programa(programme, limite):
+                tv_final.append(programme)
 
     tree_final = ET.ElementTree(tv_final)
 
